@@ -101,14 +101,17 @@ export class Ask {
     const { home, away } = match.row;
     if (OUT_OF_SCOPE.test(question)) return { answer: REFUSAL, answered: false, understoodBy: "rules" };
 
-    const parsed = reply.safeParse(await this.llm.json({ system: systemPrompt(home, away), user: JSON.stringify({ question }), maxTokens: 400, timeoutMs: 4000 }));
+    const parsed = reply.safeParse(await this.llm.json({ system: systemPrompt(home, away), user: JSON.stringify({ question }), maxTokens: 700, timeoutMs: 6000 }));
     const understoodBy = parsed.success ? "ai" : "rules";
     const queries: Query[] = [];
+    // Models like to fill in a team or innings nobody asked about, which gives a true answer to the wrong question.
+    const asksTeam = findTeam(question, [home, away]) !== undefined;
+    const asksInnings = /\b(innings?|1st|2nd|first|second|pehl[aei]|d[ou]+sr[aei]|paari)\b/i.test(question);
     if (parsed.success) {
       for (const { tool, player, team, innings, over } of parsed.data.queries) {
         const known = player ? findPlayer(player, [home, away]) : undefined;
         if (known === null) return { answer: `I can't find a player called ${player!.slice(0, 40)} in this match.`, answered: false, understoodBy };
-        queries.push({ tool, player: known, team: team ? findTeam(team, [home, away]) : undefined, innings: innings ?? undefined, over: over ?? undefined });
+        queries.push({ tool, player: known, team: team && asksTeam ? findTeam(team, [home, away]) : undefined, innings: (asksInnings && innings) || undefined, over: over ?? undefined });
       }
     } else {
       const query = routeByRules(question, home, away);

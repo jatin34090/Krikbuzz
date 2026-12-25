@@ -5,6 +5,8 @@ interface Request {
   user: string;
   maxTokens: number;
   timeoutMs: number;
+  /** For writing that no one is waiting on: start with each provider's last-listed, strongest model. */
+  preferQuality?: boolean;
 }
 interface Target extends LlmTarget {
   /** Do not call before this time. */
@@ -19,9 +21,12 @@ interface Target extends LlmTarget {
  */
 export class Llm {
   private targets: Target[];
+  private strongestFirst: Target[];
 
   constructor(targets: LlmTarget[]) {
     this.targets = targets.map((t) => ({ ...t, restUntil: 0, failures: 0 }));
+    const providers = [...new Set(this.targets.map((t) => t.provider))];
+    this.strongestFirst = providers.flatMap((p) => this.targets.filter((t) => t.provider === p).reverse());
   }
 
   get status(): "off" | "ready" | "resting" {
@@ -32,12 +37,14 @@ export class Llm {
   /** Asks for a JSON object. The caller must still validate its shape. */
   async json(request: Request): Promise<unknown | null> {
     const deadline = Date.now() + request.timeoutMs;
-    for (const target of this.targets) {
+    const awake = (request.preferQuality ? this.strongestFirst : this.targets).filter((t) => t.restUntil <= Date.now());
+    for (const [i, target] of awake.entries()) {
       const left = deadline - Date.now();
       if (left < 300) break;
-      if (target.restUntil > Date.now()) continue;
+      // One slow reply must not use up the time the next model could have answered in.
+      const share = i < awake.length - 1 ? left / 2 : left;
       try {
-        const text = await this.call(target, request, left);
+        const text = await this.call(target, request, share);
         target.failures = 0;
         return JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1));
       } catch (err) {

@@ -68,9 +68,13 @@ export function isFaithful(text: string, ball: Ball, squads: string[]): boolean 
   if (text.length < 8 || text.length > 180) return false;
   if (!onlyUses(text, [ball.runs, ball.runsBat, ball.extraRuns])) return false;
   const claims = (pattern: RegExp) => pattern.test(text);
+  // The model sees one ball at a time, so it cannot know about any other.
+  if (claims(/\b(again|another|once more|back-to-back|consecutive|in a row)\b/i)) return false;
   if (!ball.wicket && claims(/\b(wicket|dismissed|stumped|run out|lbw|is out|caught|bowled him|clean bowled|departs|timber)\b/i)) return false;
   if (ball.runsBat !== 4 && ball.runsBat !== 6 && claims(/\bboundary\b/i)) return false;
   if (ball.runsBat !== 6 && claims(/\b(maximum|into the stands)\b/i)) return false;
+  // The simulator has no full tosses, and models confuse them with full balls.
+  if (claims(/\bfull toss\b/i)) return false;
   if (ball.runs !== 1 && claims(/\bsingle\b/i)) return false;
   const present = new Set([ball.striker, ball.nonStriker, ball.bowler, ball.wicket?.fielder].filter(Boolean).map((n) => surname(n!)));
   return squads.map(surname).every((name) => present.has(name) || !new RegExp(`\\b${name}\\b`, "i").test(text));
@@ -100,8 +104,14 @@ export function fillTemplate(template: string, ball: Ball): string {
   return template.replace(/\{(\w+)\}/g, (_, role) => (names[role] ? surname(names[role]!) : ""));
 }
 
-const SYSTEM = `You are a lively cricket commentator. For each ball in the JSON array, write one line of commentary of 8 to 20 words.
+const SYSTEM = `You are a TV cricket commentator with energy and wit. For each ball in the JSON array, write one line of commentary of 8 to 20 words.
+Style: talk like a person watching, in the present tense. Be dramatic for wickets and sixes, dry or wry for dot balls. Vary how lines open. Do not list the facts in order, and avoid scorer's phrases like "delivers full" or "for one run".
+Good: "Short from Rao, and Mehta is on it in a flash! Pulled away for four."
+Good: "Nothing doing there. Rao hits a good length and Mehta blocks it."
+Good: "Oh, he's picked out the fielder! Mehta pulls, Khan holds on, and Rao is thrilled."
 Rules:
+- Every ball stands alone. Never write "again" or "another".
+- On a wide the batter plays no shot. "missed" means bat did not meet ball.
 - Use only the facts given for that ball. Use surnames exactly as given.
 - Never mention a score, total, over, milestone, statistic, or anything about earlier or later balls.
 - The only number you may use is that ball's runs.
@@ -171,7 +181,7 @@ export class Commentary {
     queue.busy = true;
     queue.last = Date.now();
     try {
-      const reply = (await this.llm.json({ system: SYSTEM, user: JSON.stringify(balls.map(ballFacts)), maxTokens: 400 + balls.length * 60, timeoutMs: 10_000 })) as any;
+      const reply = (await this.llm.json({ system: SYSTEM, user: JSON.stringify(balls.map(ballFacts)), maxTokens: 400 + balls.length * 60, timeoutMs: 16_000, preferQuality: true })) as any;
       for (const line of Array.isArray(reply?.lines) ? reply.lines : []) {
         const ball = balls.find((b) => b.seq === line?.seq);
         const text = typeof line?.text === "string" ? line.text.trim() : "";

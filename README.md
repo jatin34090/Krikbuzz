@@ -71,7 +71,7 @@ In a ball, `over` counts from 1 and `ball` is the legal ball of that over, so `o
 | M3 Realtime with replay | Done |
 | M4 Predictions and leaderboard | Done |
 | M5 Fan chat | Done |
-| M6 AI commentary and Ask | Done. Tested against a fake model; needs an API key to use a real one |
+| M6 AI commentary and Ask | Done. Tested on Groq with `gpt-oss-20b` and `gpt-oss-120b`; needs an API key |
 | M7 Product quality | Done |
 | G1 Two instances with Redis | Done |
 | G2 Innings summary | Done |

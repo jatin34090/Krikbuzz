@@ -55,7 +55,7 @@ The client also handles connections that die silently, which is common on phones
 
 ## How the AI is stopped from inventing stats
 
-**Ask the match.** The model never writes an answer. It gets the question and a list of lookups (`top_scorer`, `chase`, `over`...) and returns which to run. The server checks that against a schema, computes the result from stored balls and writes the sentence. A wrong model can pick the wrong lookup, but it cannot produce a number. Questions about the future, other matches or things not recorded are refused, some by a pattern in code before any model is asked. If no model is available, keyword rules choose the lookup.
+**Ask the match.** The model never writes an answer. It gets the question and a list of lookups (`top_scorer`, `chase`, `over`...) and returns which to run. The server checks that against a schema, computes the result from stored balls and writes the sentence. A wrong model can pick the wrong lookup, but it cannot produce a number. It also cannot narrow a question to a team or innings the fan did not mention: testing on a real model showed it doing that, which gave true figures for the wrong question. Questions about the future, other matches or things not recorded are refused, some by a pattern in code before any model is asked. If no model is available, keyword rules choose the lookup.
 
 **Commentary.** The model is told only about that ball, and never the score. Each line is then checked: every number in it (digits or words) must be one of that ball's runs, it cannot claim a wicket or boundary that did not happen, and it cannot name a player who was not involved. A line that fails is dropped and the first line stays.
 
@@ -70,7 +70,8 @@ The demo bowls about 34,500 balls a day. A free tier allows around 1,000 request
 - Every ball goes out at once with a line: one the AI wrote earlier for the same kind of ball (same result, shot, length and area, with names filled in), or a hand-written one.
 - While someone is watching, balls are sent to the model in batches, at most every 12 seconds or at once for a wicket. The new line replaces the first and is saved for reuse. Kinds of ball that already have 3 lines are skipped, so requests fall over time.
 - A daily limit on commentary keeps quota free for chat and Ask.
-- A provider that is rate limited or failing is rested, and the next one is used.
+- A provider that is rate limited or failing is rested, and the next one is used. A slow model gets only part of the time limit, so the next still has a turn.
+- Chat and Ask start with the fast model, commentary and summaries with the stronger one. Groq counts quota per model, so they rarely compete.
 
 Each ball stores its `commentarySource`: `ai`, `ai-reused` or `auto`. The app marks the first two.
 

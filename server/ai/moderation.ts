@@ -44,7 +44,7 @@ export class Moderation {
     const known = this.seen.get(key);
     if (known !== undefined) return known;
 
-    const reply = verdict.safeParse(await this.llm.json({ system: SYSTEM, user: JSON.stringify({ message: text }), maxTokens: 200, timeoutMs: 3000 }));
+    const reply = verdict.safeParse(await this.llm.json({ system: SYSTEM, user: JSON.stringify({ message: text }), maxTokens: 500, timeoutMs: 3000 }));
     // No model answer: the word list has already passed it, so let the chat carry on.
     if (!reply.success) return true;
     if (this.seen.size > 5000) this.seen.clear();

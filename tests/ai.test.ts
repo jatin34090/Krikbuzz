@@ -39,6 +39,7 @@ describe("commentary guardrails", () => {
     ["the wrong runs", "Kulkarni launches it for six!", four],
     ["a wicket that did not happen", "Joseph gets the wicket he wanted", dot],
     ["a boundary off a dot ball", "Kulkarni finds the boundary", dot],
+    ["a claim about earlier balls", "Joseph beats Kulkarni again, no run", dot],
     ["a player who was not involved", "Pandi to Kulkarni, no run there", dot],
   ])("rejects %s", (_, text, ball) => expect(isFaithful(text, ball, squads)).toBe(false));
 
@@ -82,6 +83,18 @@ describe("ask routing without a model", () => {
 describe("moderation word list", () => {
   it.each(["fuck you", "f u c k off", "fuuuuck this", "you are such an idiot", "I will kill you", "tu chutiya hai", "b1tch", "f**k off", "go kill yourself", "sh!t player", "m@darchod"])("blocks %s", (t) => expect(isObviousAbuse(t)).toBe(true));
   it.each(["What a killer ball!", "Kulkarni smashed it", "I bet this chat hit 5000", "worst over ever, drop him", "Kya shot hai yaar!", "come on Mumbai 💙", "that class catch was massive", "you beauty!", "Scunthorpe fans here", "Randiv bowled well", "I will be so happy", "are you watching the pitch, assam boys"])("allows %s", (t) => expect(isObviousAbuse(t)).toBe(false));
+});
+
+describe("model failover", () => {
+  it("gives the next model a turn when the first one stalls", async () => {
+    const [slow, quick] = [await fakeLlm(), await fakeLlm()];
+    slow.state.delayMs = 3000;
+    quick.state.respond = () => ({ from: "quick" });
+    const reply = await new Llm([slow.target, quick.target]).json({ system: "", user: "{}", maxTokens: 10, timeoutMs: 1000 });
+    expect(reply).toEqual({ from: "quick" });
+    slow.close();
+    quick.close();
+  });
 });
 
 describe("innings summary", () => {

@@ -26,7 +26,7 @@ const reply = z.object({
 });
 
 const SYSTEM = `You write a short summary of one cricket innings from numbered facts.
-Write a headline from fact 0, then exactly 3 highlights, each from one different fact out of facts 1 and up.
+Write a punchy headline from fact 0, then exactly 3 highlights, each from one different fact out of facts 1 and up. Use your own lively wording rather than copying the fact.
 Use only the names and numbers in the fact you are writing about. Add no other statistic, name or event.
 Reply with JSON: {"headline":"...","highlights":[{"fact":1,"text":"..."}]}`;
 
@@ -36,7 +36,7 @@ export async function summarise(llm: Llm, game: number, inn: InningsState): Prom
   const fallback: InningsSummary = { game, innings: inn.innings, headline: total, highlights: facts.slice(1, 4), source: "auto" };
 
   const parsed = reply.safeParse(await llm.json({
-    system: SYSTEM, user: JSON.stringify(facts.map((text, n) => ({ n, text }))), maxTokens: 700, timeoutMs: 15_000,
+    system: SYSTEM, user: JSON.stringify(facts.map((text, n) => ({ n, text }))), maxTokens: 700, timeoutMs: 20_000, preferQuality: true,
   }));
   if (!parsed.success) return fallback;
 

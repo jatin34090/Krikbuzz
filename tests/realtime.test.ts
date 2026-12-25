@@ -90,6 +90,15 @@ describe("AI on the live feed", () => {
     expect(body.answer).not.toContain("999");
   });
 
+  it("ignores a team or innings the model adds but the fan did not ask about", async () => {
+    await until(async () => (await app.call("GET", "/api/matches/demo")).body.match.latestSeq > 30);
+    llm.state.respond = (system) => (system.includes("lookups") ? { queries: [{ tool: "score", innings: 2, team: "MUM" }] } : {});
+    const ask = async (question: string) => (await app.call("POST", "/api/matches/demo/ask", { question })).body.answer;
+    const { innings } = (await app.call("GET", "/api/matches/demo")).body.match;
+    const first = innings[0].batting === "MUM" ? "Mumbai Mariners" : "Chennai Cyclones";
+    expect(await ask("what's the score?")).toContain(first);
+  });
+
   it("uses the model's verdict on chat the word list cannot judge, and survives an outage", async () => {
     const { token } = await app.fan();
     const say = (text: string) => app.call("POST", "/api/matches/demo/chat", { text }, token);
