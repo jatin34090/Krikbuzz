@@ -1,0 +1,17 @@
+# Render blueprint. Values marked sync: false are asked for once in the dashboard and never stored here.
+services:
+  - type: web
+    name: krikbuzz-live
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /api/health
+    envVars:
+      - { key: JWT_SECRET, generateValue: true }
+      - { key: DATABASE_URL, sync: false }
+      - { key: GROQ_API_KEY, sync: false }
+      - { key: GEMINI_API_KEY, sync: false }
+      - { key: SEED_FAN_EMAIL, value: fan@krikbuzz.test }
+      - { key: SEED_FAN_PASSWORD, sync: false }
+      - { key: SEED_ADMIN_EMAIL, value: admin@krikbuzz.test }
+      - { key: SEED_ADMIN_PASSWORD, sync: false }
