@@ -1,0 +1,10 @@
+# Postgres and Redis for local work, and for tests/scale.test.ts.
+name: krikbuzz-live
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment: { POSTGRES_USER: krikbuzz, POSTGRES_PASSWORD: krikbuzz, POSTGRES_DB: krikbuzz }
+    ports: ["127.0.0.1:5544:5432"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6399:6379"]
