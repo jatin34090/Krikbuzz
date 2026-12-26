@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { applyBall, bucketFor, currentInnings, formatOvers, newMatchState, nextOver, pointsFor, runRate } from "../shared/cricket";
+import {
+  applyBall,
+  bucketFor,
+  currentInnings,
+  formatOvers,
+  newMatchState,
+  nextOver,
+  pointsFor,
+  runRate,
+} from "../shared/cricket";
 import { nextDelivery } from "../shared/simulator";
 import { CHE, MUM } from "../shared/teams";
 import type { Ball } from "../shared/types";
@@ -26,9 +35,20 @@ function play(seed: number) {
 }
 
 /** One ball with only the interesting parts given. */
-function bowl(state: ReturnType<typeof newMatchState>, part: Partial<Ball>): Ball {
+function bowl(
+  state: ReturnType<typeof newMatchState>,
+  part: Partial<Ball>,
+): Ball {
   const base = nextDelivery(state, "demo", 1, () => 0);
-  const ball: Ball = { ...base, wicket: null, extraType: null, extraRuns: 0, runsBat: 0, legal: true, ...part };
+  const ball: Ball = {
+    ...base,
+    wicket: null,
+    extraType: null,
+    extraRuns: 0,
+    runsBat: 0,
+    legal: true,
+    ...part,
+  };
   ball.runs = ball.runsBat + ball.extraRuns;
   applyBall(state, ball);
   return ball;
@@ -38,7 +58,12 @@ describe("scoring rules", () => {
   it("does not count wides and no-balls as legal balls", () => {
     const state = newMatchState(MUM, CHE, 1);
     bowl(state, { extraType: "wide", extraRuns: 1, legal: false });
-    bowl(state, { extraType: "noball", extraRuns: 1, runsBat: 4, legal: false });
+    bowl(state, {
+      extraType: "noball",
+      extraRuns: 1,
+      runsBat: 4,
+      legal: false,
+    });
     bowl(state, { runsBat: 1 });
     const inn = currentInnings(state);
     expect([inn.runs, formatOvers(inn.legal)]).toEqual([7, "0.1"]);
@@ -68,11 +93,16 @@ describe("scoring rules", () => {
 
   it("credits a run out to nobody and can remove the non-striker", () => {
     const state = newMatchState(MUM, CHE, 1);
-    bowl(state, { wicket: { kind: "runout", out: MUM.players[1], fielder: CHE.players[0] } });
+    bowl(state, {
+      wicket: { kind: "runout", out: MUM.players[1], fielder: CHE.players[0] },
+    });
     const inn = currentInnings(state);
     expect(inn.wickets).toBe(1);
     expect(inn.bowlers[0].wickets).toBe(0);
-    expect([inn.striker, inn.nonStriker]).toEqual([MUM.players[0], MUM.players[2]]);
+    expect([inn.striker, inn.nonStriker]).toEqual([
+      MUM.players[0],
+      MUM.players[2],
+    ]);
   });
 
   it("works out the run rate from legal balls", () => {
@@ -83,10 +113,22 @@ describe("scoring rules", () => {
 
 describe("prediction points", () => {
   it("uses the buckets from the brief", () => {
-    expect([0, 5, 6, 10, 11, 36].map(bucketFor)).toEqual(["0-5", "0-5", "6-10", "6-10", "11+", "11+"]);
+    expect([0, 5, 6, 10, 11, 36].map(bucketFor)).toEqual([
+      "0-5",
+      "0-5",
+      "6-10",
+      "6-10",
+      "11+",
+      "11+",
+    ]);
   });
   it("gives 10 for right, 3 for one away, 0 for two away", () => {
-    expect([pointsFor("6-10", "6-10"), pointsFor("0-5", "6-10"), pointsFor("11+", "6-10"), pointsFor("0-5", "11+")]).toEqual([10, 3, 3, 0]);
+    expect([
+      pointsFor("6-10", "6-10"),
+      pointsFor("0-5", "6-10"),
+      pointsFor("11+", "6-10"),
+      pointsFor("0-5", "11+"),
+    ]).toEqual([10, 3, 3, 0]);
   });
 });
 
@@ -98,13 +140,26 @@ describe("simulated matches", () => {
       for (const inn of state.innings) {
         const mine = balls.filter((b) => b.innings === inn.innings);
         expect(inn.runs).toBe(mine.reduce((n, b) => n + b.runs, 0));
-        expect(inn.legal).toBe(mine.filter((b) => b.extraType !== "wide" && b.extraType !== "noball").length);
+        expect(inn.legal).toBe(
+          mine.filter((b) => b.extraType !== "wide" && b.extraType !== "noball")
+            .length,
+        );
         expect(inn.wickets).toBe(mine.filter((b) => b.wicket).length);
         const extras = Object.values(inn.extras).reduce((a, b) => a + b, 0);
-        expect(inn.batters.reduce((n, b) => n + b.runs, 0) + extras).toBe(inn.runs);
-        expect(inn.bowlers.reduce((n, b) => n + b.runs, 0) + inn.extras.bye + inn.extras.legbye).toBe(inn.runs);
+        expect(inn.batters.reduce((n, b) => n + b.runs, 0) + extras).toBe(
+          inn.runs,
+        );
+        expect(
+          inn.bowlers.reduce((n, b) => n + b.runs, 0) +
+            inn.extras.bye +
+            inn.extras.legbye,
+        ).toBe(inn.runs);
         expect(inn.overRuns.reduce((a, b) => a + b, 0)).toBe(inn.runs);
-        expect(mine.at(-1)!.score).toEqual({ runs: inn.runs, wickets: inn.wickets, overs: formatOvers(inn.legal) });
+        expect(mine.at(-1)!.score).toEqual({
+          runs: inn.runs,
+          wickets: inn.wickets,
+          overs: formatOvers(inn.legal),
+        });
       }
     }
   });
@@ -116,12 +171,16 @@ describe("simulated matches", () => {
         expect(inn.wickets).toBeLessThanOrEqual(10);
         for (const b of inn.bowlers) expect(b.legal).toBeLessThanOrEqual(24);
         const byOver = new Map<number, Set<string>>();
-        for (const b of balls.filter((x) => x.innings === inn.innings)) byOver.set(b.over, (byOver.get(b.over) ?? new Set()).add(b.bowler));
+        for (const b of balls.filter((x) => x.innings === inn.innings))
+          byOver.set(b.over, (byOver.get(b.over) ?? new Set()).add(b.bowler));
         const bowlers = [...byOver.values()];
         expect(bowlers.every((s) => s.size === 1)).toBe(true);
-        bowlers.forEach((s, i) => i && expect([...s][0]).not.toBe([...bowlers[i - 1]][0]));
+        bowlers.forEach(
+          (s, i) => i && expect([...s][0]).not.toBe([...bowlers[i - 1]][0]),
+        );
       }
-      for (const b of balls) if (b.freeHit && b.wicket) expect(b.wicket.kind).toBe("runout");
+      for (const b of balls)
+        if (b.freeHit && b.wicket) expect(b.wicket.kind).toBe("runout");
       expect(state.result).toBeTruthy();
       expect(nextOver(state)).toBeNull();
     }

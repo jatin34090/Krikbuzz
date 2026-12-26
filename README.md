@@ -27,9 +27,9 @@ Settings are listed in [.env.example](.env.example). Copy it to `.env`. AI featu
 
 Set `SEED_FAN_PASSWORD` and `SEED_ADMIN_PASSWORD`; the accounts are created at startup.
 
-| Role | Email | Password |
-|---|---|---|
-| Fan | `fan@krikbuzz.test` | _add after deploying_ |
+| Role  | Email                 | Password              |
+| ----- | --------------------- | --------------------- |
+| Fan   | `fan@krikbuzz.test`   | _add after deploying_ |
 | Admin | `admin@krikbuzz.test` | _add after deploying_ |
 
 The admin's only extra power is starting a simulation.
@@ -47,35 +47,35 @@ npm run load -- https://your-app.example.com 50 30    # 50 fans against a runnin
 
 Errors look like `{ "error": { "code": "over_locked", "message": "..." } }`.
 
-| Endpoint | Notes |
-|---|---|
-| `GET /api/health` | `{ "status": "ok" }` |
-| `POST /api/auth/signup`, `/login` | `{ token, user }`. Send `Authorization: Bearer <token>` |
-| `GET /api/matches`, `/api/matches/:id` | |
-| `GET /api/matches/:id/balls?since=<seq>` | Every ball after `seq` |
-| `WS /ws?matchId=<id>&since=<seq>` | Missed balls in order, then live ones. Without `since`, live only |
-| `POST /api/matches/:id/predictions` | `{ innings, over, bucket }`. Overs count from 1. `409` if the over has started or you already predicted it |
-| `GET /api/matches/:id/leaderboard` | All games of the match; `?game=<n>` for one |
-| `POST /api/matches/:id/chat` | `{ text }`. `429` over 5 in 10 s, `422` if blocked |
-| `POST /api/matches/:id/ask` | `{ question }` → `{ answer, answered }` |
-| `POST /api/matches/:id/simulate` | Admin only. Starts `derby`; `demo` is always live |
+| Endpoint                                 | Notes                                                                                                      |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `GET /api/health`                        | `{ "status": "ok" }`                                                                                       |
+| `POST /api/auth/signup`, `/login`        | `{ token, user }`. Send `Authorization: Bearer <token>`                                                    |
+| `GET /api/matches`, `/api/matches/:id`   |                                                                                                            |
+| `GET /api/matches/:id/balls?since=<seq>` | Every ball after `seq`                                                                                     |
+| `WS /ws?matchId=<id>&since=<seq>`        | Missed balls in order, then live ones. Without `since`, live only                                          |
+| `POST /api/matches/:id/predictions`      | `{ innings, over, bucket }`. Overs count from 1. `409` if the over has started or you already predicted it |
+| `GET /api/matches/:id/leaderboard`       | All games of the match; `?game=<n>` for one                                                                |
+| `POST /api/matches/:id/chat`             | `{ text }`. `429` over 5 in 10 s, `422` if blocked                                                         |
+| `POST /api/matches/:id/ask`              | `{ question }` → `{ answer, answered }`                                                                    |
+| `POST /api/matches/:id/simulate`         | Admin only. Starts `derby`; `demo` is always live                                                          |
 
 In a ball, `over` counts from 1 and `ball` is the legal ball of that over, so `over: 13, ball: 3` is shown as 12.3.
 
 ## Feature status
 
-| | Status |
-|---|---|
-| M1 Auth and roles | Done |
-| M2 Live feed and scoreboard | Done |
-| M3 Realtime with replay | Done |
-| M4 Predictions and leaderboard | Done |
-| M5 Fan chat | Done |
-| M6 AI commentary and Ask | Done. Tested on Groq with `gpt-oss-20b` and `gpt-oss-120b`; needs an API key |
-| M7 Product quality | Done |
-| G1 Two instances with Redis | Done |
-| G2 Innings summary | Done |
-| Bonus: offline PWA, wicket push, voice Ask | Done. Voice needs a browser with speech recognition, such as Chrome |
+|                                            | Status                                                                       |
+| ------------------------------------------ | ---------------------------------------------------------------------------- |
+| M1 Auth and roles                          | Done                                                                         |
+| M2 Live feed and scoreboard                | Done                                                                         |
+| M3 Realtime with replay                    | Done                                                                         |
+| M4 Predictions and leaderboard             | Done                                                                         |
+| M5 Fan chat                                | Done                                                                         |
+| M6 AI commentary and Ask                   | Done. Tested on Groq with `gpt-oss-20b` and `gpt-oss-120b`; needs an API key |
+| M7 Product quality                         | Done                                                                         |
+| G1 Two instances with Redis                | Done                                                                         |
+| G2 Innings summary                         | Done                                                                         |
+| Bonus: offline PWA, wicket push, voice Ask | Done. Voice needs a browser with speech recognition, such as Chrome          |
 
 ## Known limits
 
@@ -103,10 +103,10 @@ Set up once:
 
 ## AI usage log
 
-| Where | How AI was used |
-|---|---|
-| Building the project | Written with Claude Code (Claude Opus 5.6) from the problem statement: design, server, web client, tests and docs. _Add what you reviewed, changed or rewrote._ |
-| In the app: commentary | A model writes lines from the facts of each ball; every line is checked in code before use |
-| In the app: Ask the match | A model turns a question into a lookup; the server computes and writes the answer |
-| In the app: chat moderation | A model judges messages that the word list does not catch |
-| In the app: innings summary | A model writes a headline and 3 highlights, each checked against its own fact |
+| Where                       | How AI was used                                                                                                                                                 |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Building the project        | Written with Claude Code (Claude Opus 5.6) from the problem statement: design, server, web client, tests and docs. _Add what you reviewed, changed or rewrote._ |
+| In the app: commentary      | A model writes lines from the facts of each ball; every line is checked in code before use                                                                      |
+| In the app: Ask the match   | A model turns a question into a lookup; the server computes and writes the answer                                                                               |
+| In the app: chat moderation | A model judges messages that the word list does not catch                                                                                                       |
+| In the app: innings summary | A model writes a headline and 3 highlights, each checked against its own fact                                                                                   |
