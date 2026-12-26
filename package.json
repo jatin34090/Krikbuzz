@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "load": "tsx scripts/load.ts",
-    "test:scale": "cross-env TEST_DATABASE_URL=postgres://krikbuzz:krikbuzz@localhost:5544/krikbuzz TEST_REDIS_URL=redis://localhost:6399 vitest run tests/scale.test.ts"
+    "test:scale": "cross-env SCALE_TEST=1 vitest run tests/scale.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

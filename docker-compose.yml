@@ -1,9 +1,12 @@
-# Postgres and Redis for local work, and for tests/scale.test.ts.
+# Postgres and Redis for local work, and for tests/scale.test.ts. Logins come from .env.
 name: krikbuzz-live
 services:
   postgres:
     image: postgres:16-alpine
-    environment: { POSTGRES_USER: krikbuzz, POSTGRES_PASSWORD: krikbuzz, POSTGRES_DB: krikbuzz }
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set it in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+      POSTGRES_DB: ${POSTGRES_DB:?set it in .env}
     ports: ["127.0.0.1:5544:5432"]
   redis:
     image: redis:7-alpine
