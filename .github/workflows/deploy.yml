@@ -1,0 +1,83 @@
+name: Deploy
+# Every push to main is tested, built here and sent to ~/krikbuzz on the server. Nothing is cloned or built there.
+# It can also be started from the Actions tab, where "check" looks at the server without changing it.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [check, deploy]
+        default: check
+permissions:
+  contents: read
+concurrency: deploy
+env:
+  ACTION: ${{ inputs.action || 'deploy' }}
+jobs:
+  test:
+    if: inputs.action != 'check'
+    uses: ./.github/workflows/ci.yml
+
+  server:
+    needs: test
+    if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'skipped') && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HOST: ${{ secrets.VPS_HOST }}
+      USERNAME: ${{ secrets.VPS_USER }}
+      PORT: ${{ secrets.VPS_PORT || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up SSH
+        id: ssh
+        env:
+          KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          missing=""
+          [ -n "$HOST" ] || missing="$missing VPS_HOST"
+          [ -n "$USERNAME" ] || missing="$missing VPS_USER"
+          [ -n "$KEY" ] || missing="$missing VPS_SSH_KEY"
+          [ -n "$KNOWN_HOSTS" ] || missing="$missing VPS_KNOWN_HOSTS"
+          if [ -n "$missing" ]; then
+            echo "::warning::Not deployed. These repository secrets are not set yet:$missing"
+            exit 0
+          fi
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" | tr -d '\r' > ~/.ssh/known_hosts
+          {
+            echo "Host server"
+            echo "  HostName $HOST"
+            echo "  User $USERNAME"
+            echo "  Port $PORT"
+            echo "  IdentityFile ~/.ssh/deploy_key"
+            echo "  IdentitiesOnly yes"
+            echo "  BatchMode yes"
+            echo "  StrictHostKeyChecking yes"
+            echo "  ConnectTimeout 15"
+            echo "  ServerAliveInterval 20"
+          } > ~/.ssh/config
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Check the server
+        if: steps.ssh.outputs.ready
+        run: ssh server 'bash -s check' < deploy/remote.sh
+      - name: Build the image
+        if: steps.ssh.outputs.ready && env.ACTION == 'deploy'
+        run: docker build --quiet --label app=krikbuzz -t krikbuzz-app:new .
+      - name: Send the image and compose file
+        if: steps.ssh.outputs.ready && env.ACTION == 'deploy'
+        run: |
+          set -o pipefail
+          docker save krikbuzz-app:new | gzip | ssh server 'gunzip | docker load > /dev/null'
+          ssh server 'cat > ~/krikbuzz/docker-compose.yml.new' < deploy/docker-compose.yml
+      - name: Start the new version
+        if: steps.ssh.outputs.ready && env.ACTION == 'deploy'
+        run: ssh server 'bash -s deploy' < deploy/remote.sh
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key ~/.ssh/config

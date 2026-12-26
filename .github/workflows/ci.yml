@@ -1,14 +1,20 @@
 name: CI
-on: [push, pull_request]
+# Pushes to main are tested by deploy.yml, which calls this file.
+on:
+  push:
+    branches-ignore: [main]
+  pull_request:
+  workflow_call:
 jobs:
   test:
     runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_USER: krikbuzz, POSTGRES_PASSWORD: krikbuzz, POSTGRES_DB: krikbuzz }
+        # No password: this database lives only for the length of the job.
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
         ports: ["5544:5432"]
-        options: --health-cmd "pg_isready -U krikbuzz" --health-interval 5s --health-retries 10
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
       redis:
         image: redis:7-alpine
         ports: ["6399:6379"]
@@ -20,4 +26,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run test:scale
+        env:
+          TEST_DATABASE_URL: postgres://postgres@localhost:5544/postgres
+          TEST_REDIS_URL: redis://localhost:6399
       - run: npm run build

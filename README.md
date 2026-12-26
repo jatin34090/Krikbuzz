@@ -2,7 +2,7 @@
 
 A real-time cricket match centre: live scoreboard, ball-by-ball commentary, over predictions, fan chat and "Ask the match". An always-on simulated match (`demo`) bowls a ball every 2.5 seconds and loops forever.
 
-- Live link: _add after deploying_
+- Live link: _https://krikbuzz.jatsolutions.in (not live yet)_
 - How it works and why: [ARCHITECTURE.md](ARCHITECTURE.md)
 
 ## Run it
@@ -37,8 +37,8 @@ The admin's only extra power is starting a simulation.
 ## Tests
 
 ```bash
-npm test                    # unit, contract and realtime tests, no setup needed
-docker compose up -d
+npm test                    # unit, contract, realtime and security tests, no setup needed
+docker compose up -d        # first fill in the POSTGRES_ and TEST_ lines in .env
 npm run test:scale          # two instances on real Postgres and Redis
 npm run load -- https://your-app.example.com 50 30    # 50 fans against a running server
 ```
@@ -85,12 +85,21 @@ In a ball, `over` counts from 1 and `ball` is the legal ball of that over, so `o
 
 ## Deploy
 
-One container serves the web app, API and WebSocket. [render.yaml](render.yaml) sets it up on Render.
+Every push to `main` is tested, built by GitHub and sent to the server by [deploy.yml](.github/workflows/deploy.yml). If a new version does not start, the previous one is put back. The server needs only Docker, nginx and one folder:
 
-1. Create a Postgres database. Use one with no monthly compute cap: the simulator writes every 2.5 seconds, so the database never idles. (Neon's free plan would run out partway through a month. Supabase works; use its session pooler URL.) Put it in the same region as the app.
-2. On Render: New, Blueprint, pick this repository, and fill in the values it asks for.
-3. Render's free plan stops a service after 15 minutes with no traffic, and waking takes about a minute. Use a paid instance, or an uptime monitor on `/api/health`.
-4. Run the load check above against the live link.
+```
+~/krikbuzz/
+  .env                  made by hand from deploy/.env.example
+  docker-compose.yml    put there by the deploy
+```
+
+Set up once:
+
+1. Create the folder and `.env`, then run `chmod 600 ~/krikbuzz/.env`. The user must be allowed to run Docker.
+2. In the GitHub repository, under Settings, Secrets and variables, Actions, add `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (a private key made only for this), `VPS_KNOWN_HOSTS` (output of `ssh-keyscan <host>`) and, if SSH is not on port 22, `VPS_PORT`.
+3. Push to `main`. To test the connection first, run **Deploy** from the Actions tab with `check`, which changes nothing.
+4. Add [deploy/nginx.conf](deploy/nginx.conf) to nginx and get a certificate with `certbot --nginx`.
+5. Run the load check above against the live link.
 
 ## AI usage log
 

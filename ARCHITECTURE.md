@@ -97,6 +97,23 @@ Each ball stores its `commentarySource`: `ai`, `ai-reused` or `auto`. The app ma
 - **Fan-out.** Redis pub/sub carries balls, chat and leaderboards to the other instances. Redis does not guarantee delivery, so an instance that sees a gap in `seq` reads the missing balls from Postgres.
 - **Without Redis** a second instance reads new balls from Postgres every half second. This covers the overlap during a deploy, but chat is not shared.
 
+## Security
+
+| Risk | What stops it |
+|---|---|
+| Password guessing | 10 tries per account and address in 5 minutes, 150 per address. scrypt hashes; the same reply and timing for unknown emails |
+| Flooding | Per address: 1,200 API calls a minute, 120 sign-ups in 5 minutes, 300 chat messages a minute, 60 questions a minute, 300 open sockets. Per fan: 5 chat messages in 10 seconds, 15 questions a minute |
+| Faked addresses | `X-Forwarded-For` is believed only behind our proxy, which overwrites it. An IPv6 /64 counts as one address |
+| Running up an AI bill | A daily limit on all AI requests. After it, the non-AI paths take over |
+| Becoming admin | The role is never read from a request or a token, only from the database |
+| SQL and script injection | Every query is parameterised; React escapes output; a strict Content Security Policy |
+| Crashing the server | Input is checked at the edge, bodies are capped at 16 KB, slow requests are cut off, sockets that send messages or fall behind are closed |
+| Abuse and spoofed names | Names go through the word list; control, direction-override and invisible characters are removed |
+| Making the server call other hosts | Push subscriptions are accepted only for the browsers' own push services |
+| A break-in through the app | The container runs without root, on a read-only disk, with no Linux capabilities and capped memory. Postgres has no open port and no route to the internet |
+
+Not covered: a large distributed flood, which needs a service such as Cloudflare in front, and email verification, so accounts can be made with invented addresses.
+
 ## What breaks first at 100,000 fans
 
 This is reasoning from the design, not a measurement: the load check here covers 50 fans.
