@@ -3,6 +3,7 @@ import { z } from "zod";
 import { describeWicket } from "../shared/cricket";
 import type { Ball } from "../shared/types";
 import type { Db } from "./db";
+import { MATCH_ID } from "./security";
 
 // The server sends requests to this address, so only the browsers' own push services are accepted.
 const PUSH_HOSTS = /^(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|web\.push\.apple\.com|[a-z0-9-]+\.notify\.windows\.com)$/;
@@ -14,7 +15,9 @@ export const subscriptionBody = z.object({
   }, "This browser's push service is not supported"),
   keys: z.object({ p256dh: z.string().max(200), auth: z.string().max(100) }),
 });
-export const unsubscribeBody = z.object({ endpoint: z.string().max(1000) });
+export const deviceBody = z.object({ endpoint: z.string().max(1000) });
+/** Without a match, alerts stop for every match on this device. */
+export const unsubscribeBody = deviceBody.extend({ matchId: z.string().regex(MATCH_ID).optional() });
 
 export class Push {
   publicKey = "";
@@ -30,15 +33,25 @@ export class Push {
   }
 
   async subscribe(matchId: string, userId: string, subscription: z.infer<typeof subscriptionBody>) {
-    await this.db.query(
-      `INSERT INTO push_subscriptions (endpoint, match_id, user_id, subscription) VALUES ($1,$2,$3,$4)
-       ON CONFLICT (endpoint) DO UPDATE SET match_id = excluded.match_id, user_id = excluded.user_id, subscription = excluded.subscription`,
-      [subscription.endpoint, matchId, userId, JSON.stringify(subscription)],
-    );
+    await this.db.tx(async (q) => {
+      // A device belongs to whoever used it last: the previous fan's alerts stop.
+      await q.query("DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id <> $2", [subscription.endpoint, userId]);
+      await q.query(
+        `INSERT INTO push_subscriptions (endpoint, match_id, user_id, subscription) VALUES ($1,$2,$3,$4)
+         ON CONFLICT (endpoint, match_id) DO UPDATE SET user_id = excluded.user_id, subscription = excluded.subscription`,
+        [subscription.endpoint, matchId, userId, JSON.stringify(subscription)],
+      );
+    });
   }
 
-  async unsubscribe(userId: string, endpoint: string) {
-    await this.db.query("DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2", [endpoint, userId]);
+  /** The matches this device gets alerts for. */
+  async matches(userId: string, endpoint: string): Promise<string[]> {
+    const rows = await this.db.query("SELECT match_id FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2 ORDER BY match_id", [endpoint, userId]);
+    return rows.map((r) => r.match_id);
+  }
+
+  async unsubscribe(userId: string, endpoint: string, matchId?: string) {
+    await this.db.query("DELETE FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2 AND ($3::text IS NULL OR match_id = $3)", [endpoint, userId, matchId ?? null]);
   }
 
   async wicket(ball: Ball) {

@@ -87,12 +87,15 @@ CREATE TABLE IF NOT EXISTS commentary_lines (
   PRIMARY KEY (signature, template)
 );
 CREATE TABLE IF NOT EXISTS push_subscriptions (
-  endpoint text PRIMARY KEY,
+  endpoint text NOT NULL,
   match_id text NOT NULL REFERENCES matches(id),
   user_id uuid NOT NULL REFERENCES users(id),
   subscription jsonb NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (endpoint, match_id)
 );
+-- Databases made when a device could follow only one match have the endpoint alone as the key.
+DO $$ BEGIN IF (SELECT cardinality(conkey) FROM pg_constraint WHERE conrelid = 'push_subscriptions'::regclass AND contype = 'p') = 1 THEN ALTER TABLE push_subscriptions DROP CONSTRAINT push_subscriptions_pkey, ADD PRIMARY KEY (endpoint, match_id); END IF; END $$;
 CREATE TABLE IF NOT EXISTS settings (key text PRIMARY KEY, value jsonb NOT NULL);
 `;
 

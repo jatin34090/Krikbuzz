@@ -49,10 +49,13 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = `/?match=${encodeURIComponent(event.notification.data.matchId)}`;
+  const { matchId } = event.notification.data;
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: "window" });
-    if (windows[0]) return windows[0].focus();
-    return self.clients.openWindow(target);
+    // The most recently used page. It is told which match to show: its url here is only where it first opened.
+    const [page] = windows;
+    if (!page) return self.clients.openWindow(`/?match=${encodeURIComponent(matchId)}`);
+    page.postMessage({ type: "open-match", matchId });
+    return page.focus();
   })());
 });

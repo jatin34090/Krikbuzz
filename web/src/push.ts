@@ -2,9 +2,17 @@ import { api } from "./api";
 
 export const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
 
-export async function currentSubscription(): Promise<PushSubscription | null> {
+async function currentSubscription(): Promise<PushSubscription | null> {
   const registration = await navigator.serviceWorker.getRegistration();
   return (await registration?.pushManager.getSubscription()) ?? null;
+}
+
+/** Whether this device gets alerts for this match. The server knows; the browser only knows that it can get some. */
+export async function alertsOn(matchId: string): Promise<boolean> {
+  const subscription = await currentSubscription();
+  if (!subscription) return false;
+  const { matches } = await api<{ matches: string[] }>("/push/status", { body: { endpoint: subscription.endpoint } });
+  return matches.includes(matchId);
 }
 
 export async function turnOn(matchId: string) {
@@ -17,9 +25,9 @@ export async function turnOn(matchId: string) {
   await api(`/matches/${matchId}/push`, { body: subscription.toJSON() });
 }
 
-export async function turnOff() {
+export async function turnOff(matchId: string) {
   const subscription = await currentSubscription();
   if (!subscription) return;
-  await api("/push", { method: "DELETE", body: { endpoint: subscription.endpoint } });
-  await subscription.unsubscribe();
+  const { matches } = await api<{ matches: string[] }>("/push", { method: "DELETE", body: { endpoint: subscription.endpoint, matchId } });
+  if (!matches.length) await subscription.unsubscribe();
 }

@@ -20,7 +20,7 @@ import { HttpError } from "./http";
 import { Hub } from "./hub";
 import { type LiveMatch, MatchStore } from "./matches";
 import { predictionBody, Predictions } from "./predictions";
-import { Push, subscriptionBody, unsubscribeBody } from "./push";
+import { deviceBody, Push, subscriptionBody, unsubscribeBody } from "./push";
 import { RateLimiter } from "./ratelimit";
 import { type BallOutcome, Runner } from "./runner";
 import { clientAddress } from "./security";
@@ -218,9 +218,13 @@ export async function startApp(config: Config) {
     res.sendStatus(204);
   });
   api.delete("/push", auth.requireUser, async (req, res) => {
-    await push.unsubscribe(req.user!.id, unsubscribeBody.parse(req.body).endpoint);
-    res.sendStatus(204);
+    const { endpoint, matchId } = unsubscribeBody.parse(req.body);
+    await push.unsubscribe(req.user!.id, endpoint, matchId);
+    res.json({ matches: await push.matches(req.user!.id, endpoint) });
   });
+  // A POST because the endpoint is private to the device, and addresses end up in logs.
+  api.post("/push/status", auth.requireUser, async (req, res) =>
+    void res.json({ matches: await push.matches(req.user!.id, deviceBody.parse(req.body).endpoint) }));
   api.use(() => {
     throw new HttpError(404, "not_found", "There is nothing at this address.");
   });

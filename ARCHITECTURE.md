@@ -86,7 +86,7 @@ Each ball stores its `commentarySource`: `ai`, `ai-reused` or `auto`. The app ma
 | `chat_messages` | `id` | |
 | `innings_summaries` | `(match_id, game, innings)` | |
 | `commentary_lines` | `(signature, template)` | Reusable AI lines |
-| `push_subscriptions` | `endpoint` | |
+| `push_subscriptions` | `(endpoint, match_id)` | One row per device and match |
 | `settings` | `key` | Push key pair |
 
 `seq` rises forever within a match. `game` counts play-throughs of the looping demo. The scorecard is not stored: it is rebuilt from the balls, so it cannot drift from them.

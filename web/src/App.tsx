@@ -8,7 +8,7 @@ import { Chat } from "./Chat";
 import { Feed } from "./Feed";
 import { MatchClient } from "./match-client";
 import { Predict } from "./Predict";
-import { currentSubscription, pushSupported, turnOff, turnOn } from "./push";
+import { alertsOn, pushSupported, turnOff, turnOn } from "./push";
 import { Scorecard } from "./Scorecard";
 import { Tabs, useMediaQuery, type Tab } from "./ui";
 
@@ -32,6 +32,16 @@ export function App() {
     history.pushState(null, "", id === "demo" ? "/" : `/?match=${id}`);
     setMatchId(id);
   }
+
+  // A tapped alert opens its own match, even when the site is already open on another one.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "open-match") open(String(event.data.matchId));
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, [matchId]);
 
   return (
     <>
@@ -107,8 +117,11 @@ function MatchActions({ snapshot }: { snapshot: ReturnType<MatchClient["get"]> }
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
-    if (pushSupported) currentSubscription().then((s) => setAlerts(Boolean(s)), () => {});
-  }, []);
+    if (!pushSupported || !session) return;
+    let stale = false;
+    alertsOn(match.id).then((on) => stale || setAlerts(on), () => {});
+    return () => void (stale = true);
+  }, [match.id, session]);
 
   async function run(action: () => Promise<string>) {
     setBusy(true);
@@ -132,9 +145,9 @@ function MatchActions({ snapshot }: { snapshot: ReturnType<MatchClient["get"]> }
       )}
       {canAlert && (
         <button className="quiet" aria-pressed={alerts} disabled={busy} onClick={() => run(async () => {
-          await (alerts ? turnOff() : turnOn(match.id));
+          await (alerts ? turnOff(match.id) : turnOn(match.id));
           setAlerts(!alerts);
-          return alerts ? "Wicket alerts are off." : "You'll get an alert for every wicket in this match.";
+          return alerts ? "Wicket alerts are off for this match." : "You'll get an alert for every wicket in this match.";
         })}>{alerts ? "Turn off wicket alerts" : "Get wicket alerts"}</button>
       )}
       <span role="status">{message}</span>
