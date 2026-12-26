@@ -60,9 +60,13 @@ jobs:
             echo "  BatchMode yes"
             echo "  StrictHostKeyChecking yes"
             echo "  ConnectTimeout 15"
+            echo "  ConnectionAttempts 3"
             echo "  ServerAliveInterval 20"
           } > ~/.ssh/config
           echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Connect to the server
+        if: steps.ssh.outputs.ready
+        run: bash deploy/connect.sh
       - name: Check the server
         if: steps.ssh.outputs.ready
         run: ssh server 'bash -s check' < deploy/remote.sh
