@@ -71,7 +71,7 @@ The demo bowls about 34,500 balls a day. A free tier allows around 1,000 request
 - While someone is watching, balls are sent to the model in batches, at most every 12 seconds or at once for a wicket. The new line replaces the first and is saved for reuse. Kinds of ball that already have 3 lines are skipped, so requests fall over time.
 - A daily limit on commentary keeps quota free for chat and Ask.
 - A provider that is rate limited or failing is rested, and the next one is used. A slow model gets only part of the time limit, so the next still has a turn.
-- Chat and Ask start with the fast model, commentary and summaries with the stronger one. Groq counts quota per model, so they rarely compete.
+- Groq counts quota per model. Commentary and summaries use only the strongest model, so they cannot spend what chat and Ask need. Chat and Ask start with the fast model and may use the strong one as a backup.
 
 Each ball stores its `commentarySource`: `ai`, `ai-reused` or `auto`. The app marks the first two.
 

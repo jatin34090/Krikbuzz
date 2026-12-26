@@ -5,7 +5,10 @@ interface Request {
   user: string;
   maxTokens: number;
   timeoutMs: number;
-  /** For writing that no one is waiting on: start with each provider's last-listed, strongest model. */
+  /**
+   * For writing that no one is waiting on. Uses only each provider's last-listed, strongest model, so that
+   * a long day of commentary can never spend the quota that chat moderation and Ask depend on.
+   */
   preferQuality?: boolean;
 }
 interface Target extends LlmTarget {
@@ -21,14 +24,14 @@ interface Target extends LlmTarget {
  */
 export class Llm {
   private targets: Target[];
-  private strongestFirst: Target[];
+  private strongest: Target[];
 
   private spent = { day: "", count: 0 };
 
   constructor(targets: LlmTarget[], private dailyRequests = Infinity) {
     this.targets = targets.map((t) => ({ ...t, restUntil: 0, failures: 0 }));
     const providers = [...new Set(this.targets.map((t) => t.provider))];
-    this.strongestFirst = providers.flatMap((p) => this.targets.filter((t) => t.provider === p).reverse());
+    this.strongest = providers.map((p) => this.targets.findLast((t) => t.provider === p)!);
   }
 
   get status(): "off" | "ready" | "resting" {
@@ -39,7 +42,7 @@ export class Llm {
   /** Asks for a JSON object. The caller must still validate its shape. */
   async json(request: Request): Promise<unknown | null> {
     const deadline = Date.now() + request.timeoutMs;
-    const awake = (request.preferQuality ? this.strongestFirst : this.targets).filter((t) => t.restUntil <= Date.now());
+    const awake = (request.preferQuality ? this.strongest : this.targets).filter((t) => t.restUntil <= Date.now());
     for (const [i, target] of awake.entries()) {
       const left = deadline - Date.now();
       if (left < 300) break;

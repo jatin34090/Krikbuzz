@@ -97,6 +97,20 @@ describe("model failover", () => {
   });
 });
 
+describe("quota", () => {
+  it("does not let commentary spend the fast model's quota when the strong one runs out", async () => {
+    const [fast, strong] = [await fakeLlm(), await fakeLlm()];
+    const llm = new Llm([fast.target, strong.target]);
+    strong.state.status = 429;
+    const ask = { system: "", user: "{}", maxTokens: 10, timeoutMs: 1000 };
+    for (let i = 0; i < 3; i++) expect(await llm.json({ ...ask, preferQuality: true })).toBeNull();
+    expect(fast.state.calls).toBe(0);
+    expect(await llm.json(ask)).toEqual({});
+    fast.close();
+    strong.close();
+  });
+});
+
 describe("time limits", () => {
   it("calls the first model whether the limit is odd or even", async () => {
     const [first, second] = [await fakeLlm(), await fakeLlm()];
