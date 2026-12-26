@@ -97,6 +97,17 @@ describe("model failover", () => {
   });
 });
 
+describe("time limits", () => {
+  it("calls the first model whether the limit is odd or even", async () => {
+    const [first, second] = [await fakeLlm(), await fakeLlm()];
+    const llm = new Llm([first.target, second.target]);
+    for (let ms = 2000; ms < 2020; ms++) await llm.json({ system: "", user: "{}", maxTokens: 10, timeoutMs: ms });
+    expect([first.state.calls, second.state.calls]).toEqual([20, 0]);
+    first.close();
+    second.close();
+  });
+});
+
 describe("innings summary", () => {
   it("falls back to facts when the model invents or misattributes a figure", async () => {
     const llm = await fakeLlm();

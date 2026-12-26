@@ -2,11 +2,12 @@ import { z } from "zod";
 import { OVERS } from "../../shared/cricket";
 import type { Team } from "../../shared/types";
 import type { LiveMatch } from "../matches";
+import { userText } from "../security";
 import { answerQuery, TOOLS, type Query, type Tool } from "./facts";
 import type { Llm } from "./llm";
 
 export const askBody = z.object({
-  question: z.string().trim().min(1, "Ask a question first").max(300, "Keep questions under 300 characters"),
+  question: userText.pipe(z.string().min(1, "Ask a question first").max(300, "Keep questions under 300 characters")),
 });
 
 export interface Answer {

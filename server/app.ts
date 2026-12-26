@@ -23,6 +23,7 @@ import { predictionBody, Predictions } from "./predictions";
 import { Push, subscriptionBody, unsubscribeBody } from "./push";
 import { RateLimiter } from "./ratelimit";
 import { type BallOutcome, Runner } from "./runner";
+import { clientAddress } from "./security";
 
 const logError = (what: string) => (err: Error) => console.error(`[${what}]`, err.message);
 
@@ -39,14 +40,17 @@ export async function startApp(config: Config) {
       void store.get(matchId).then((m) => {
         const ball = m?.find(message.ballSeq);
         if (ball) Object.assign(ball, { commentary: message.text, commentarySource: message.source });
-      });
+      }).catch(logError("remote commentary"));
     }
     hub.broadcast(matchId, message);
   });
-  const hub = new Hub(server, store, bus);
   const limiter = new RateLimiter(bus.redis);
+  const hub = new Hub(server, store, bus, limiter, config.behindProxy);
+  // Drop clients that open a request and then trickle it in to hold the connection.
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 20_000;
   const auth = new Auth(db, config);
-  const llm = new Llm(config.llm);
+  const llm = new Llm(config.llm, config.llmDailyRequests);
   const predictions = new Predictions(db);
   const chat = new Chat(db, limiter, new Moderation(llm));
   const ask = new Ask(llm);
@@ -96,13 +100,15 @@ export async function startApp(config: Config) {
 
   // ---- HTTP ----
   app.disable("x-powered-by");
-  app.set("trust proxy", 1);
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.set({
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin",
+      "Cross-Origin-Opener-Policy": "same-origin",
+      "Permissions-Policy": "microphone=(self), camera=(), geolocation=(), payment=()",
       "Content-Security-Policy": "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
     });
+    if (config.behindProxy && req.headers["x-forwarded-proto"] === "https") res.set("Strict-Transport-Security", "max-age=31536000");
     next();
   });
 
@@ -115,12 +121,18 @@ export async function startApp(config: Config) {
   });
   api.use(express.json({ limit: "16kb" }));
   api.get("/health", (_req, res) => void res.json({ status: "ok" }));
-  api.use(auth.identify);
 
+  const addressOf = (req: Request) => clientAddress(req, config.behindProxy);
   const limit = async (key: string, max: number, windowMs: number, message: string) => {
     const wait = await limiter.take(key, max, windowMs);
     if (wait) throw new HttpError(429, "slow_down", `${message} Try again in ${wait}s.`, wait);
   };
+  // A ceiling for one address across the whole API, checked before anything touches the database.
+  api.use(async (req, _res, next) => {
+    await limit(`api:${addressOf(req)}`, 1200, 60_000, "Too many requests from this network.");
+    next();
+  });
+  api.use(auth.identify);
   const findMatch = async (req: Request): Promise<LiveMatch> => {
     const id = String(req.params.id);
     const match = await store.get(id);
@@ -132,12 +144,14 @@ export async function startApp(config: Config) {
   api.post("/auth/signup", async (req, res) => {
     const input = signupBody.parse(req.body);
     // Roomy, because a whole stadium or office can share one address.
-    await limit(`signup:${req.ip}`, 200, 300_000, "Too many new accounts from this network.");
+    await limit(`signup:${addressOf(req)}`, 120, 300_000, "Too many new accounts from this network.");
     res.status(201).json(await auth.signup(input));
   });
   api.post("/auth/login", async (req, res) => {
     const input = loginBody.parse(req.body);
-    await limit(`login:${req.ip}:${input.email}`, 20, 300_000, "Too many login attempts.");
+    // Per account, against guessing one password; per address, against trying a stolen list.
+    await limit(`login:${addressOf(req)}:${input.email}`, 10, 300_000, "Too many login attempts.");
+    await limit(`login:${addressOf(req)}`, 150, 300_000, "Too many login attempts from this network.");
     res.json(await auth.login(input));
   });
   api.get("/auth/me", auth.requireUser, (req, res) => void res.json({ user: req.user }));
@@ -162,16 +176,20 @@ export async function startApp(config: Config) {
     const match = await findMatch(req);
     res.json({ balls: match.ballsSince(since), latestSeq: match.latestSeq });
   });
-  api.post("/matches/:id/simulate", auth.requireAdmin, async (req, res) => void res.status(202).json(await runner.simulate(String(req.params.id))));
+  api.post("/matches/:id/simulate", auth.requireAdmin, async (req, res) => {
+    await limit(`simulate:${req.user!.id}`, 10, 60_000, "Too many simulation requests.");
+    res.status(202).json(await runner.simulate((await findMatch(req)).row.id));
+  });
 
   api.post("/matches/:id/predictions", auth.requireUser, async (req, res) => {
-    const prediction = await predictions.create(String(req.params.id), req.user!.id, predictionBody.parse(req.body));
+    const body = predictionBody.parse(req.body);
+    const prediction = await predictions.create((await findMatch(req)).row.id, req.user!.id, body);
     res.status(201).json({ prediction });
   });
   api.get("/matches/:id/predictions", auth.requireUser, async (req, res) =>
     void res.json({ predictions: await predictions.mine((await findMatch(req)).row.id, req.user!.id) }));
   api.get("/matches/:id/leaderboard", async (req, res) => {
-    const { game } = z.object({ game: z.coerce.number().int().min(1).optional() }).parse(req.query);
+    const { game } = z.object({ game: z.coerce.number().int().min(1).max(1e9).optional() }).parse(req.query);
     res.json({ leaderboard: await predictions.leaderboard((await findMatch(req)).row.id, game) });
   });
 
@@ -179,6 +197,8 @@ export async function startApp(config: Config) {
   api.post("/matches/:id/chat", auth.requireUser, async (req, res) => {
     const { text } = chatBody.parse(req.body);
     const match = await findMatch(req);
+    // The 5 in 10 seconds is per fan; this stops one person getting round it with many accounts.
+    await limit(`chat-address:${addressOf(req)}`, 300, 60_000, "Too many messages from this network.");
     const message = await chat.post(match.row.id, req.user!, text);
     announce(match.row.id, { type: "chat", message });
     res.status(201).json({ message });
@@ -186,7 +206,8 @@ export async function startApp(config: Config) {
   api.post("/matches/:id/ask", async (req, res) => {
     const { question } = askBody.parse(req.body);
     const match = await findMatch(req);
-    await limit(`ask:${req.user?.id ?? req.ip}`, 15, 60_000, "That's a lot of questions.");
+    await limit(`ask:${req.user?.id ?? addressOf(req)}`, 15, 60_000, "That's a lot of questions.");
+    await limit(`ask-address:${addressOf(req)}`, 60, 60_000, "That's a lot of questions from this network.");
     res.json(await ask.answer(match, question));
   });
 
@@ -225,6 +246,10 @@ export async function startApp(config: Config) {
     res.status(500).json({ error: { code: "server_error", message: "Something went wrong on our side. Try again." } });
   });
 
+  // Old chat is deleted so that the disk cannot be filled over time.
+  const pruneChat = () => db.query("DELETE FROM chat_messages WHERE created_at < now() - interval '30 days'").catch(logError("prune"));
+  const pruneTimer = setInterval(pruneChat, 6 * 3_600_000);
+  await pruneChat();
   await auth.seed();
   await push.load();
   await commentary.load();
@@ -237,6 +262,7 @@ export async function startApp(config: Config) {
     db,
     instanceId: bus.instanceId,
     async close() {
+      clearInterval(pruneTimer);
       await runner.close();
       commentary.close();
       hub.close();

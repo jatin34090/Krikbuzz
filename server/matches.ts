@@ -1,6 +1,7 @@
 import { applyBall, newMatchState, type MatchState } from "../shared/cricket";
 import type { Ball, CommentarySource, MatchInfo, Team } from "../shared/types";
 import type { Db } from "./db";
+import { MATCH_ID } from "./security";
 
 interface MatchRow {
   id: string; name: string; venue: string; home: Team; away: Team;
@@ -68,6 +69,7 @@ export class MatchStore {
   constructor(private db: Db, private keepGames: number) {}
 
   get(id: string): Promise<LiveMatch | null> {
+    if (!MATCH_ID.test(id)) return Promise.resolve(null);
     let match = this.matches.get(id);
     if (!match) {
       match = this.load(id);

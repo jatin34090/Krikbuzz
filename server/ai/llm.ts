@@ -23,7 +23,9 @@ export class Llm {
   private targets: Target[];
   private strongestFirst: Target[];
 
-  constructor(targets: LlmTarget[]) {
+  private spent = { day: "", count: 0 };
+
+  constructor(targets: LlmTarget[], private dailyRequests = Infinity) {
     this.targets = targets.map((t) => ({ ...t, restUntil: 0, failures: 0 }));
     const providers = [...new Set(this.targets.map((t) => t.provider))];
     this.strongestFirst = providers.flatMap((p) => this.targets.filter((t) => t.provider === p).reverse());
@@ -42,7 +44,8 @@ export class Llm {
       const left = deadline - Date.now();
       if (left < 300) break;
       // One slow reply must not use up the time the next model could have answered in.
-      const share = i < awake.length - 1 ? left / 2 : left;
+      if (!this.spend()) return null;
+      const share = i < awake.length - 1 ? Math.floor(left / 2) : left;
       try {
         const text = await this.call(target, request, share);
         target.failures = 0;
@@ -56,6 +59,12 @@ export class Llm {
       }
     }
     return null;
+  }
+
+  private spend(): boolean {
+    const day = new Date().toISOString().slice(0, 10);
+    if (this.spent.day !== day) this.spent = { day, count: 0 };
+    return this.spent.count++ < this.dailyRequests;
   }
 
   private async call(target: Target, request: Request, timeoutMs: number): Promise<string> {

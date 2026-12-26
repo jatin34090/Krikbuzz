@@ -2,7 +2,7 @@ import pg from "pg";
 import { describe, expect, it } from "vitest";
 import { isUnbroken, launch, until } from "./helpers";
 
-// Needs real servers: docker compose up -d, then npm run test:scale
+// Needs real servers: docker compose up -d, then npm run test:scale. The addresses come from .env.
 const serverUrl = process.env.TEST_DATABASE_URL ?? "";
 // A database of its own, so the tests never touch local data.
 const databaseUrl = serverUrl.replace(/\/[^/]*$/, "/krikbuzz_scale_test");
@@ -16,7 +16,7 @@ async function reset() {
   await client.end();
 }
 
-describe.skipIf(!serverUrl || !redisUrl)("two instances", () => {
+describe.skipIf(!process.env.SCALE_TEST || !serverUrl || !redisUrl)("two instances", () => {
   it("bowl one match between them, share chat and limits, and survive losing the leader", async () => {
     await reset();
     const options = { databaseUrl, redisUrl, ballIntervalMs: 100, jwtSecret: "shared-secret-for-both-instances" };

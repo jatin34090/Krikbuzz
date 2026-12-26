@@ -13,6 +13,8 @@ export interface LlmTarget {
 export interface Config {
   port: number;
   production: boolean;
+  /** True when a reverse proxy sits in front, so its X-Forwarded-For can be believed. */
+  behindProxy: boolean;
   databaseUrl: string | null;
   /** Folder for the embedded database when databaseUrl is not set. null keeps it in memory. */
   embeddedDbDir: string | null;
@@ -22,6 +24,8 @@ export interface Config {
   llm: LlmTarget[];
   /** Upper limit on live commentary requests per day, so chat moderation and Ask always have quota left. */
   commentaryDailyRequests: number;
+  /** Upper limit on all AI requests per day. A flood of questions or chat cannot run up a bill. */
+  llmDailyRequests: number;
   /** Shortest gap between two commentary requests. Balls bowled in between share one request. */
   commentaryGapMs: number;
   ballIntervalMs: number;
@@ -56,6 +60,7 @@ export function loadConfig(env: Env = process.env): Config {
   return {
     port: Number(env.PORT) || 4000,
     production,
+    behindProxy: env.BEHIND_PROXY ? env.BEHIND_PROXY === "true" : production,
     databaseUrl: env.DATABASE_URL || null,
     embeddedDbDir: ".data/pg",
     redisUrl: env.REDIS_URL || null,
@@ -64,6 +69,7 @@ export function loadConfig(env: Env = process.env): Config {
     seedUsers,
     llm: llmTargets(env),
     commentaryDailyRequests: Number(env.COMMENTARY_DAILY_REQUESTS) || 500,
+    llmDailyRequests: Number(env.LLM_DAILY_REQUESTS) || 5000,
     commentaryGapMs: 12_000,
     // The brief asks for a ball at least every 3 seconds; 2.5 leaves room for a slow database write.
     ballIntervalMs: Number(env.BALL_INTERVAL_MS) || 2500,

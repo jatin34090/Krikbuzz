@@ -5,7 +5,9 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import type { Config } from "./config";
 import type { Db } from "./db";
+import { isObviousAbuse } from "./ai/moderation";
 import { HttpError } from "./http";
+import { userText } from "./security";
 
 export interface User {
   id: string;
@@ -36,7 +38,7 @@ const email = z.string().trim().toLowerCase().max(254).pipe(z.email("Enter a val
 export const signupBody = z.object({
   email,
   password: z.string().min(6, "Use at least 6 characters for the password").max(200),
-  name: z.string().trim().min(1, "Enter a name").max(40, "Keep the name under 40 characters"),
+  name: userText.pipe(z.string().min(1, "Enter a name").max(40, "Keep the name under 40 characters")),
 });
 export const loginBody = z.object({ email, password: z.string().min(1, "Enter your password").max(200) });
 
@@ -52,6 +54,8 @@ export class Auth {
   }
 
   async signup(input: z.infer<typeof signupBody>) {
+    // Names show up in chat and on the leaderboard, so they get the chat's word list.
+    if (isObviousAbuse(input.name)) throw new HttpError(422, "blocked", "Choose a different name.");
     const [user] = await this.db.query<User>(
       `INSERT INTO users (email, password_hash, name) VALUES ($1, $2, $3)
        ON CONFLICT (email) DO NOTHING RETURNING id, email, name, role`,

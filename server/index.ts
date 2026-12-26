@@ -1,6 +1,9 @@
 import { startApp } from "./app";
 import { loadConfig } from "./config";
 
+// A last resort: one failed background task should be logged, not end the match for everyone.
+process.on("unhandledRejection", (err) => console.error("[unhandled]", err));
+
 const config = loadConfig();
 const app = await startApp(config);
 console.log(

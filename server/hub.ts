@@ -1,8 +1,11 @@
 import type { IncomingMessage, Server } from "node:http";
+import type { Duplex } from "node:stream";
 import { WebSocket, WebSocketServer } from "ws";
 import type { Ball, ServerMessage } from "../shared/types";
 import type { Bus } from "./bus";
 import type { MatchStore } from "./matches";
+import type { RateLimiter } from "./ratelimit";
+import { clientAddress } from "./security";
 
 interface Client {
   ws: WebSocket;
@@ -13,6 +16,10 @@ interface Client {
 
 /** A client this far behind is dropped. It reconnects with its last seq and loses nothing. */
 const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+/** Roomy, because an office, a campus or a mobile network can share one address. */
+const MAX_SOCKETS_PER_ADDRESS = 300;
+const MAX_NEW_SOCKETS_PER_MINUTE = 600;
+const MAX_SOCKETS = 10_000;
 
 export class Hub {
   private rooms = new Map<string, Set<Client>>();
@@ -21,21 +28,49 @@ export class Hub {
   private lastPresence = new Map<string, number>();
   private wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   private timers: NodeJS.Timeout[];
+  private perAddress = new Map<string, number>();
 
-  constructor(server: Server, private store: MatchStore, private bus: Bus) {
+  constructor(server: Server, private store: MatchStore, private bus: Bus, private limiter: RateLimiter, private behindProxy: boolean) {
     server.on("upgrade", (req, socket, head) => {
-      if (new URL(req.url ?? "/", "http://x").pathname !== "/ws") return socket.destroy();
-      this.wss.handleUpgrade(req, socket, head, (ws) => {
-        this.connect(ws, req).catch((err) => {
-          console.error("[ws] connect failed:", err);
-          ws.close(1011, "Try again");
-        });
-      });
+      // This runs outside any request handler: an error thrown here would take the whole server down.
+      socket.on("error", () => socket.destroy());
+      if (!/^\/ws(\?|$)/.test(req.url ?? "")) return socket.destroy();
+      void this.admit(req).then((refusal) => {
+        if (refusal) return socket.end(`HTTP/1.1 ${refusal}\r\nConnection: close\r\n\r\n`);
+        this.accept(req, socket, head);
+      }, () => socket.destroy());
     });
     this.timers = [
       setInterval(() => this.heartbeat(), 25_000),
       setInterval(() => this.announceViewers(), 2_000),
     ];
+  }
+
+  private async admit(req: IncomingMessage): Promise<string | null> {
+    const address = clientAddress(req, this.behindProxy);
+    if (this.wss.clients.size >= MAX_SOCKETS) return "503 Service Unavailable";
+    if ((this.perAddress.get(address) ?? 0) >= MAX_SOCKETS_PER_ADDRESS) return "429 Too Many Requests";
+    if (await this.limiter.take(`ws:${address}`, MAX_NEW_SOCKETS_PER_MINUTE, 60_000)) return "429 Too Many Requests";
+    return null;
+  }
+
+  private accept(req: IncomingMessage, socket: Duplex, head: Buffer) {
+    const address = clientAddress(req, this.behindProxy);
+    this.wss.handleUpgrade(req, socket, head, (ws) => {
+        this.perAddress.set(address, (this.perAddress.get(address) ?? 0) + 1);
+        ws.on("close", () => {
+          const left = this.perAddress.get(address)! - 1;
+          if (left) this.perAddress.set(address, left);
+          else this.perAddress.delete(address);
+        });
+        // The feed is one-way. Anyone sending a stream of messages is not our client.
+        let received = 0;
+        ws.on("message", () => ++received > 20 && ws.close(1008, "This feed takes no messages"));
+        this.connect(ws, req).catch((err) => {
+          console.error("[ws] connect failed:", err);
+          ws.close(1011, "Try again");
+        });
+    });
   }
 
   private async connect(ws: WebSocket, req: IncomingMessage) {

@@ -155,7 +155,7 @@ export class Runner {
       if (inn.done) {
         await q.query("UPDATE predictions SET status = 'void' WHERE match_id = $1 AND game = $2 AND innings = $3 AND status = 'pending'", [id, game, ball.innings]);
       }
-      if (state.done && is_loop) await q.query("DELETE FROM balls WHERE match_id = $1 AND game <= $2", [id, next.game - this.config.keepGames]);
+      if (state.done) await q.query("DELETE FROM balls WHERE match_id = $1 AND game <= $2", [id, game + 1 - this.config.keepGames]);
       return scored.length;
     });
     if (settled === null) return false;

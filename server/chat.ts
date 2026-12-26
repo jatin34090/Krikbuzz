@@ -5,9 +5,10 @@ import type { User } from "./auth";
 import type { Db } from "./db";
 import { HttpError } from "./http";
 import type { RateLimiter } from "./ratelimit";
+import { userText } from "./security";
 
 export const chatBody = z.object({
-  text: z.string().trim().min(1, "Write a message first").max(280, "Keep messages under 280 characters"),
+  text: userText.pipe(z.string().min(1, "Write a message first").max(280, "Keep messages under 280 characters")),
 });
 
 export class Chat {
